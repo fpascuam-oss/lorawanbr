@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#2c5f2d">
+<title>Bardenas Reales · Red LoRaWAN</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+  :root{--verde:#2c5f2d;--verde2:#4a7c4e;--azul:#1a73e8;--rojo:#d93025;--naranja:#f9a825;--gris:#5f6368;--morado:#7b1fa2;--bg:#eef2f1;--linea:#e0e0e0;--texto:#202124;--sombra:0 4px 14px rgba(0,0,0,.18)}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--texto)}
+  body{display:flex;flex-direction:column;background:var(--bg)}
+  header{background:linear-gradient(135deg,var(--verde),var(--verde2));color:#fff;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 2px 8px rgba(0,0,0,.25);z-index:1001;flex-shrink:0}
+  header .brand h1{font-size:15px;font-weight:700;letter-spacing:.2px}
+  header .brand p{font-size:10px;opacity:.85;margin-top:1px}
+  .menu-btn{background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);color:#fff;width:38px;height:38px;border-radius:10px;font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:.2s}
+  .menu-btn:active{background:rgba(255,255,255,.3)}
+  #panel{background:#fff;overflow:hidden;max-height:62vh;transition:max-height .35s ease,opacity .25s;border-bottom:3px solid var(--verde);box-shadow:0 4px 10px rgba(0,0,0,.08);flex-shrink:0}
+  #panel.collapsed{max-height:0;border-bottom-width:0;opacity:0}
+  .panel-inner{padding:10px 12px 12px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .full{grid-column:1/-1}
+  .field label{display:block;font-size:10px;font-weight:700;color:var(--verde);margin-bottom:3px;text-transform:uppercase;letter-spacing:.3px}
+  .field select,.field input[type=text]{width:100%;padding:9px 10px;font-size:13px;border:1.5px solid var(--linea);border-radius:10px;background:#fafafa;color:var(--texto);transition:.15s}
+  .field select:focus,.field input:focus{outline:none;border-color:var(--verde);background:#fff}
+  .btn-row{display:flex;gap:8px;margin-top:10px}
+  .btn{flex:1;padding:10px;font-size:12.5px;font-weight:700;border:none;border-radius:10px;cursor:pointer;color:#fff;transition:.15s;display:flex;align-items:center;justify-content:center;gap:5px}
+  .btn:active{transform:scale(.97)}
+  .b-naranja{background:var(--naranja)}
+  .mini{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--gris);margin-top:8px}
+  .mini input{width:auto}
+  .status{border-radius:10px;padding:8px 10px;margin-top:8px;font-size:11.5px;display:none;line-height:1.35}
+  .status.active{display:block}
+  .status.ok{background:#e6f4ea;border:1px solid #b7e1c1;color:#137333}
+  .status.info{background:#e8f0fe;border:1px solid #c6dafc;color:#1a56c4}
+  .status.err{background:#fce8e6;border:1px solid #f5c0bb;color:#b3261e}
+  #map{flex:1;width:100%;min-height:40vh;background:#dfe3e6}
+  .fab-stack{position:absolute;right:12px;bottom:18px;display:flex;flex-direction:column;gap:10px;z-index:900}
+  .fab{width:48px;height:48px;border-radius:50%;border:none;color:#fff;font-size:20px;cursor:pointer;box-shadow:var(--sombra);display:flex;align-items:center;justify-content:center;transition:.15s}
+  .fab:active{transform:scale(.9)}
+  .fab.gps{background:var(--azul)} .fab.nav{background:var(--rojo)} .fab.home{background:var(--gris)} .fab.stop{background:#37474f} .fab.lora{background:var(--morado)}
+  .fab.on{outline:3px solid rgba(123,31,162,.5)}
+  .info-panel{position:absolute;left:10px;right:74px;bottom:14px;background:#fff;border-radius:14px;box-shadow:var(--sombra);padding:12px 14px;z-index:950;display:none;font-size:12.5px;border-left:5px solid var(--verde);max-height:34vh;overflow-y:auto;animation:slideup .25s ease}
+  .info-panel.active{display:block}
+  @keyframes slideup{from{transform:translateY(12px);opacity:0}to{transform:translateY(0);opacity:1}}
+  .info-panel .title{font-weight:800;color:var(--verde);font-size:14px;margin-bottom:4px}
+  .info-panel .close{position:absolute;top:6px;right:10px;background:none;border:none;font-size:20px;color:#9aa0a6;cursor:pointer}
+  .info-panel .row{color:#444;line-height:1.5}
+  .info-panel .alert{color:var(--rojo);font-weight:700;margin-top:4px}
+  .chip{display:inline-block;margin-top:8px;padding:6px 10px;background:#e8f0fe;color:#1a56c4;border-radius:20px;font-weight:700;font-size:12px}
+  .chip.off{background:#f1f3f4;color:#5f6368;font-weight:400}
+  .nav-link{display:inline-block;margin-top:8px;margin-left:6px;padding:6px 12px;background:var(--rojo);color:#fff;border-radius:20px;font-weight:700;font-size:12px;text-decoration:none}
+  .search-wrap{position:relative}
+  .search-results{position:absolute;top:100%;left:0;right:0;background:#fff;border:1px solid var(--linea);border-radius:0 0 10px 10px;max-height:180px;overflow-y:auto;z-index:1002;display:none;box-shadow:var(--sombra)}
+  .search-results.active{display:block}
+  .search-result-item{padding:9px 10px;border-bottom:1px solid #f1f1f1;cursor:pointer;font-size:12.5px}
+  .search-result-item:hover{background:#f5f7f5}
+  .search-result-item:last-child{border-bottom:none}
+  .gps-marker{width:20px;height:20px;background:var(--azul);border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 rgba(26,115,232,.6);animation:pulse 2s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(26,115,232,.6)}70%{box-shadow:0 0 0 18px rgba(26,115,232,0)}100%{box-shadow:0 0 0 0 rgba(26,115,232,0)}}
+  .gps-accuracy{background:rgba(26,115,232,.12);border:2px solid rgba(26,115,232,.4);border-radius:50%}
+  .leaflet-container{font-family:inherit}
+  .leaflet-control-layers{border-radius:12px!important;box-shadow:var(--sombra)!important;border:none!important;font-size:12px}
+  .leaflet-bar{border-radius:10px!important;overflow:hidden;box-shadow:var(--sombra)!important}
+  .lora-legend{position:absolute;top:10px;left:10px;background:#fff;border-radius:10px;padding:8px 10px;box-shadow:var(--sombra);z-index:900;font-size:11px;display:none}
+  .lora-legend.active{display:block}
+  .lora-legend .leg-item{display:flex;align-items:center;gap:6px;margin:3px 0}
+  .lora-legend .dot{width:12px;height:12px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+  @media(max-width:480px){.grid{grid-template-columns:1fr}.info-panel{right:70px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><h1>📡 Bardenas Reales · Red LoRaWAN</h1><p>Distritos · Abrevaderos · Rediles · Hidrantes</p></div>
+  <button class="menu-btn" id="menu-btn" onclick="togglePanel()">☰</button>
+</header>
+
+<div id="panel">
+  <div class="panel-inner">
+    <div class="field full search-wrap">
+      <label>🔍 Búsqueda</label>
+      <input type="text" id="search-input" placeholder="D45, A12, R20, H80, SC-15...">
+      <div class="search-results" id="search-results"></div>
+    </div>
+    <div class="grid" style="margin-top:8px">
+      <div class="field"><label>📍 Distrito completo</label><select id="sel-distrito"><option value="">-- Distrito --</option></select></div>
+      <div class="field"><label>💧 Abrevadero</label><select id="sel-abr"><option value="">-- Abrevadero --</option></select></div>
+      <div class="field"><label>🏠 Redil</label><select id="sel-red"><option value="">-- Redil --</option></select></div>
+      <div class="field"><label>🔴 Hidrante</label><select id="sel-hid"><option value="">-- Hidrante --</option></select></div>
+    </div>
+    <div class="btn-row">
+      <button class="btn b-naranja" onclick="document.getElementById('mbtiles-input').click()">📂 Cargar .mbtiles</button>
+      <input type="file" id="mbtiles-input" accept=".mbtiles,.db,.sqlite" style="display:none" onchange="cargarMbtiles(event)">
+    </div>
+    <div class="mini"><input type="checkbox" id="chk-tms" onchange="cambiarEsquema()"><label for="chk-tms">TMS (invertir Y) — desmarcado = esquema <b>XYZ</b></label></div>
+    <div class="status" id="status"></div>
+  </div>
+</div>
+
+<div id="map"></div>
+
+<!-- Leyenda LoRaWAN -->
+<div class="lora-legend" id="lora-legend">
+  <div style="font-weight:700;color:var(--morado);margin-bottom:4px">📡 Red LoRaWAN</div>
+  <div class="leg-item"><span class="dot" style="background:#7b1fa2"></span>Gateway</div>
+  <div class="leg-item"><span class="dot" style="background:#4caf50"></span>Nodo activo</div>
+  <div class="leg-item"><span class="dot" style="background:#ff9800"></span>Nodo sin sensor</div>
+  <div class="leg-item"><span class="dot" style="background:#f44336"></span>Nodo sin cobertura</div>
+</div>
+
+<div class="fab-stack">
+  <button class="fab stop" id="fab-stop" title="Detener GPS" style="display:none" onclick="detenerGPS()">⏹</button>
+  <button class="fab gps" id="fab-gps" title="Mi posición (GPS)" onclick="gpsAction()">📡</button>
+  <button class="fab lora" id="fab-lora" title="Mostrar/ocultar Red LoRaWAN" onclick="toggleLoRa()">📶</button>
+  <button class="fab nav" title="Navegar en Google Maps" onclick="abrirGoogleMaps()">🧭</button>
+  <button class="fab home" title="Ver todo" onclick="verTodo()">⌂</button>
+</div>
+
+<div class="info-panel" id="info-panel">
+  <button class="close" onclick="cerrarInfo()">×</button>
+  <div class="title" id="info-title"></div>
+  <div class="detail" id="info-detail"></div>
+  <div id="info-extra"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+/* ================= DATOS: DISTRITOS / ABREVADEROS ================= */
+const abrevaderos=[
+ {id:"A1",nombre:"Abrevadero D1",distrito:"D1",fase:"Fase 2 El Plano",lat:42.348295,lon:-1.494343},
+ {id:"A2",nombre:"ABREVADERO SC-1",distrito:"D2",fase:"Fase 2 El Plano",lat:42.331452,lon:-1.508642},
+ {id:"A3",nombre:"ABREVADERO SC-2",distrito:"D3",fase:"Fase 2 El Plano",lat:42.328566,lon:-1.502824},
+ {id:"A4",nombre:"ABREVADERO SC-3",distrito:"D4",fase:"Fase 2 El Plano",lat:42.311352,lon:-1.483988},
+ {id:"A5",nombre:"ABREVADERO SC-4",distrito:"D5",fase:"Fase 2 El Plano",lat:42.309119,lon:-1.463075},
+ {id:"A6",nombre:"ABREVADERO SC-5",distrito:"D6",fase:"Fase 2 El Plano",lat:42.297930,lon:-1.467521},
+ {id:"A7",nombre:"ABREVADERO SC-6",distrito:"D7",fase:"Fase 2 El Plano",lat:42.304377,lon:-1.486424},
+ {id:"A8",nombre:"ABREVADERO CP SA 1",distrito:"D8",fase:"Fase 2 Blanca Alta",lat:42.301391,lon:-1.427123},
+ {id:"A9",nombre:"ABREVADERO CP SA 2",distrito:"D9",fase:"Fase 2 Blanca Alta",lat:42.304219,lon:-1.412130},
+ {id:"A10A",nombre:"Abrevadero D10A",distrito:"D10",fase:"Fase 2 Blanca Alta",lat:42.284918,lon:-1.448903},
+ {id:"A10B",nombre:"Abrevadero D10B",distrito:"D10",fase:"Fase 2 Blanca Alta",lat:42.291519,lon:-1.444896},
+ {id:"A11",nombre:"ABREVADERO SP SA 1",distrito:"D11",fase:"Fase 2 Blanca Alta",lat:42.258596,lon:-1.409614,alerta:"Desfase 26.4m"},
+ {id:"A12",nombre:"Abrevadero D12",distrito:"D12",fase:"Fase 2 Blanca Alta",lat:42.271782,lon:-1.455180,alerta:"R35 duplicado"},
+ {id:"A13",nombre:"ABREVADERO SC-7",distrito:"D13",fase:"Fase 2 Blanca Alta",lat:42.277819,lon:-1.473502},
+ {id:"A14",nombre:"Abrevadero D14",distrito:"D14",fase:"Fase 2 Blanca Alta",lat:42.270967,lon:-1.413911},
+ {id:"A15",nombre:"ABREVADERO SP SA 3",distrito:"D15",fase:"Fase 2 Blanca Alta",lat:42.226285,lon:-1.426772},
+ {id:"A16",nombre:"ABREVADERO SC-8",distrito:"D16",fase:"Fase 2 Blanca Alta",lat:42.248888,lon:-1.417410},
+ {id:"A17",nombre:"ABREVADERO CP SA 3",distrito:"D17",fase:"Fase 2 Blanca Alta",lat:42.244704,lon:-1.511912},
+ {id:"A18",nombre:"Abrevadero D18",distrito:"D18",fase:"Fase 2 Blanca Alta",lat:42.235457,lon:-1.447510},
+ {id:"A19",nombre:"ABREVADERO CP SA 4",distrito:"D19",fase:"Fase 2 Blanca Alta",lat:42.219851,lon:-1.461668},
+ {id:"A31",nombre:"Abrevadero D31",distrito:"D31",fase:"Fase 3 Ctra. Ejea",lat:42.133316,lon:-1.435960},
+ {id:"A32",nombre:"ABREVADERO SP SA 4",distrito:"D32",fase:"Fase 3 Ctra. Ejea",lat:42.117249,lon:-1.470685},
+ {id:"A33",nombre:"ABREVADERO SP SA 5",distrito:"D33",fase:"Fase 3 Ctra. Ejea",lat:42.116768,lon:-1.463729},
+ {id:"A34",nombre:"ABREVADERO SC-9",distrito:"D34",fase:"Fase 3 Ctra. Ejea",lat:42.118767,lon:-1.426435},
+ {id:"A35",nombre:"Abrevadero D35",distrito:"D35",fase:"Fase 3 Ctra. Ejea",lat:42.105812,lon:-1.425473},
+ {id:"A36",nombre:"ABREVADERO SP SA 6",distrito:"D36",fase:"Fase 3 Ctra. Ejea",lat:42.107413,lon:-1.410993},
+ {id:"A37",nombre:"Abrevadero D37",distrito:"D37",fase:"Fase 3 Ctra. Ejea",lat:42.096798,lon:-1.488578},
+ {id:"A38",nombre:"ABREVADERO SC-10",distrito:"D38",fase:"Fase 3 Ctra. Ejea",lat:42.095534,lon:-1.457180},
+ {id:"A39",nombre:"ABREVADERO SC-11",distrito:"D39",fase:"Fase 3 Ctra. Ejea",lat:42.100809,lon:-1.478566},
+ {id:"A40",nombre:"Abrevadero D40",distrito:"D40",fase:"Fase 3 Ctra. Ejea",lat:42.096771,lon:-1.408622},
+ {id:"A41",nombre:"Abrevadero D41",distrito:"D41",fase:"Fase 3 Ctra. Ejea",lat:42.096851,lon:-1.399502},
+ {id:"A42",nombre:"ABREVADERO CP SA 5",distrito:"D42",fase:"Fase 3 Ctra. Ejea",lat:42.097560,lon:-1.387694},
+ {id:"A43",nombre:"Abrevadero D43",distrito:"D43",fase:"Fase 3 Ctra. Ejea",lat:42.083737,lon:-1.387851},
+ {id:"A44",nombre:"ABREVADERO SC-12",distrito:"D44",fase:"Fase 3 Ctra. Ejea",lat:42.077127,lon:-1.411736},
+ {id:"A45",nombre:"ABREVADERO SC-13",distrito:"D45",fase:"Fase 3 Ctra. Ejea",lat:42.081896,lon:-1.439013},
+ {id:"A46",nombre:"ABREVADERO SC-14",distrito:"D46",fase:"Fase 3 Ctra. Ejea",lat:42.074279,lon:-1.431910},
+ {id:"A47",nombre:"ABREVADERO CP SA 6",distrito:"D47",fase:"Fase 3 Ctra. Ejea",lat:42.087384,lon:-1.491087},
+ {id:"A48",nombre:"ABREVADERO SP SA 7",distrito:"D48",fase:"Fase 4 La Negra",lat:42.070834,lon:-1.361971,alerta:"Redil a 1545m"},
+ {id:"A49",nombre:"Abrevadero D49",distrito:"D49",fase:"Fase 4 La Negra",lat:42.070013,lon:-1.356203},
+ {id:"A50A",nombre:"Abrevadero D50A",distrito:"D50",fase:"Fase 4 La Negra",lat:42.068141,lon:-1.319011},
+ {id:"A50B",nombre:"Abrevadero D50B",distrito:"D50",fase:"Fase 4 La Negra",lat:42.053165,lon:-1.306210},
+ {id:"A51",nombre:"ABREVADERO CP SA 7",distrito:"D51",fase:"Fase 4 La Negra",lat:42.051723,lon:-1.309801},
+ {id:"A57",nombre:"ABREVADERO SC-15",distrito:"D57",fase:"Fase 2 El Plano",lat:42.321576,lon:-1.497893},
+ {id:"A58",nombre:"ABREVADERO SC-16",distrito:"D58",fase:"Fase 2 El Plano",lat:42.308389,lon:-1.489434},
+ {id:"A59",nombre:"ABREVADERO SC-17",distrito:"D59",fase:"Fase 2 El Plano",lat:42.314920,lon:-1.516483},
+ {id:"A60",nombre:"ABREVADERO CP SA 8",distrito:"D60",fase:"Fase 2 El Plano",lat:42.319348,lon:-1.516974},
+ {id:"A61",nombre:"ABREVADERO SC-18",distrito:"D61",fase:"Fase 2 El Plano",lat:42.311143,lon:-1.532989},
+ {id:"A62",nombre:"Abrevadero D62",distrito:"D62",fase:"Fase 2 El Plano",lat:42.298831,lon:-1.518268},
+ {id:"A63",nombre:"Abrevadero D63",distrito:"D63",fase:"Fase 2 El Plano",lat:42.297050,lon:-1.506628},
+ {id:"A64",nombre:"Abrevadero D64",distrito:"D64",fase:"Fase 2 El Plano",lat:42.297840,lon:-1.518206},
+ {id:"A65",nombre:"ABREVADERO SC-19",distrito:"D65",fase:"Fase 2 El Plano",lat:42.281685,lon:-1.523254},
+ {id:"A66",nombre:"Abrevadero D66",distrito:"D66",fase:"Fase 2 El Plano",lat:42.293021,lon:-1.554831},
+ {id:"A67",nombre:"Abrevadero D67",distrito:"D67",fase:"Fase 2 El Plano",lat:42.292255,lon:-1.551938},
+ {id:"A68",nombre:"Abrevadero D68",distrito:"D68",fase:"Fase 2 El Plano",lat:42.289086,lon:-1.546297},
+ {id:"A69",nombre:"Abrevadero D69",distrito:"D69",fase:"Fase 2 El Plano",lat:42.285671,lon:-1.529941},
+ {id:"A70",nombre:"ABREVADERO SC-20",distrito:"D70",fase:"Fase 2 El Plano",lat:42.265027,lon:-1.509554},
+ {id:"A71",nombre:"ABREVADERO SC-21",distrito:"D71",fase:"Fase 2 El Plano",lat:42.270236,lon:-1.519520},
+ {id:"A72",nombre:"ABREVADERO CP SA 9",distrito:"D72",fase:"Fase 2 El Plano",lat:42.272563,lon:-1.529615},
+ {id:"A73",nombre:"Abrevadero D73",distrito:"D73",fase:"Fase 2 El Plano",lat:42.286108,lon:-1.552285},
+ {id:"A74",nombre:"Abrevadero D74",distrito:"D74",fase:"Fase 2 El Plano",lat:42.283694,lon:-1.557979},
+ {id:"A75",nombre:"Abrevadero D75",distrito:"D75",fase:"Fase 1 Landazuría",lat:42.266336,lon:-1.591016},
+ {id:"A76",nombre:"ABREVADERO CP SA 10",distrito:"D76",fase:"Fase 2 El Plano",lat:42.278955,lon:-1.570033},
+ {id:"A77",nombre:"ABREVADERO SP SA 8",distrito:"D77",fase:"Fase 1 Landazuría",lat:42.259604,lon:-1.603872},
+ {id:"A78",nombre:"Abrevadero D78",distrito:"D78",fase:"Fase 1 Landazuría",lat:42.259218,lon:-1.574710},
+ {id:"A79",nombre:"Abrevadero D79",distrito:"D79",fase:"Fase 1 Landazuría",lat:42.258868,lon:-1.566814},
+ {id:"A80",nombre:"ABREVADERO SC-22",distrito:"D80",fase:"Fase 1 Landazuría",lat:42.245026,lon:-1.556073},
+ {id:"A81",nombre:"ABREVADERO SP SA 9",distrito:"D81",fase:"Fase 1 Landazuría",lat:42.247703,lon:-1.580049},
+ {id:"A82",nombre:"Abrevadero D82",distrito:"D82",fase:"Fase 1 Landazuría",lat:42.245075,lon:-1.585320},
+ {id:"A83",nombre:"Abrevadero D83",distrito:"D83",fase:"Fase 1 Landazuría",lat:42.243958,lon:-1.600726},
+ {id:"A84",nombre:"Abrevadero D84",distrito:"D84",fase:"Fase 1 Landazuría",lat:42.244057,lon:-1.623814},
+ {id:"A85",nombre:"ABREVADERO SC-23",distrito:"D85",fase:"Fase 1 Landazuría",lat:42.251369,lon:-1.644081,alerta:"Desfase 1199m"},
+ {id:"A86",nombre:"Abrevadero D86",distrito:"D86",fase:"Fase 1 Landazuría",lat:42.262068,lon:-1.646410},
+ {id:"A87",nombre:"ABREVADERO SC-24",distrito:"D87",fase:"Fase 1 Landazuría",lat:42.259496,lon:-1.663596}
+];
+const rediles=[
+ {id:"R1",nombre:"Redil R1",distrito:"D2",fase:"Fase 2 El Plano",lat:42.332102,lon:-1.508748},
+ {id:"R2",nombre:"Redil R2",distrito:"D3",fase:"Fase 2 El Plano",lat:42.329404,lon:-1.502136},
+ {id:"R3",nombre:"Redil R3",distrito:"D4",fase:"Fase 2 El Plano",lat:42.311552,lon:-1.483449},
+ {id:"R4",nombre:"Redil R4",distrito:"D5",fase:"Fase 2 El Plano",lat:42.309416,lon:-1.463736},
+ {id:"R5",nombre:"Redil R5",distrito:"D6",fase:"Fase 2 El Plano",lat:42.298230,lon:-1.467065},
+ {id:"R6",nombre:"Redil R6",distrito:"D7",fase:"Fase 2 El Plano",lat:42.304343,lon:-1.485879},
+ {id:"R7",nombre:"Redil R7",distrito:"D8",fase:"Fase 2 Blanca Alta",lat:42.301176,lon:-1.426546},
+ {id:"R8",nombre:"Redil R8",distrito:"D9",fase:"Fase 2 Blanca Alta",lat:42.304288,lon:-1.412553},
+ {id:"R9",nombre:"Redil R9",distrito:"D13",fase:"Fase 2 Blanca Alta",lat:42.278214,lon:-1.473456},
+ {id:"R10",nombre:"Redil R10",distrito:"D16",fase:"Fase 2 Blanca Alta",lat:42.248980,lon:-1.416947},
+ {id:"R11",nombre:"Redil R11",distrito:"D17",fase:"Fase 2 Blanca Alta",lat:42.244515,lon:-1.511189},
+ {id:"R12",nombre:"Redil R12",distrito:"D19",fase:"Fase 2 Blanca Alta",lat:42.219722,lon:-1.462120},
+ {id:"R13",nombre:"Redil R13",distrito:"D32",fase:"Fase 3 Ctra. Ejea",lat:42.117303,lon:-1.471409},
+ {id:"R14",nombre:"Redil R14",distrito:"D33",fase:"Fase 3 Ctra. Ejea",lat:42.116420,lon:-1.463943},
+ {id:"R15",nombre:"Redil R15",distrito:"D34",fase:"Fase 3 Ctra. Ejea",lat:42.118475,lon:-1.426829},
+ {id:"R16",nombre:"Redil R16",distrito:"D38",fase:"Fase 3 Ctra. Ejea",lat:42.095445,lon:-1.456601},
+ {id:"R17",nombre:"Redil R17",distrito:"D39",fase:"Fase 3 Ctra. Ejea",lat:42.101097,lon:-1.477882},
+ {id:"R18",nombre:"Redil R18",distrito:"D42",fase:"Fase 3 Ctra. Ejea",lat:42.097788,lon:-1.387313},
+ {id:"R19",nombre:"Redil R19",distrito:"D44",fase:"Fase 3 Ctra. Ejea",lat:42.077592,lon:-1.411543},
+ {id:"R20",nombre:"Redil R20",distrito:"D45",fase:"Fase 3 Ctra. Ejea",lat:42.081544,lon:-1.438961},
+ {id:"R21",nombre:"Redil R21",distrito:"D46",fase:"Fase 3 Ctra. Ejea",lat:42.074655,lon:-1.431768},
+ {id:"R22",nombre:"Redil R22",distrito:"D47",fase:"Fase 3 Ctra. Ejea",lat:42.086902,lon:-1.491449},
+ {id:"R23",nombre:"Redil R23",distrito:"D51",fase:"Fase 4 La Negra",lat:42.051649,lon:-1.310298},
+ {id:"R24",nombre:"Redil R24",distrito:"D57",fase:"Fase 2 El Plano",lat:42.321558,lon:-1.497226},
+ {id:"R25",nombre:"Redil R25",distrito:"D58",fase:"Fase 2 El Plano",lat:42.308521,lon:-1.489953},
+ {id:"R26",nombre:"Redil R26",distrito:"D59",fase:"Fase 2 El Plano",lat:42.314571,lon:-1.516661},
+ {id:"R27",nombre:"Redil R27",distrito:"D60",fase:"Fase 2 El Plano",lat:42.319049,lon:-1.517503},
+ {id:"R28",nombre:"Redil R28",distrito:"D61",fase:"Fase 2 El Plano",lat:42.310861,lon:-1.533517},
+ {id:"R29",nombre:"Redil R29",distrito:"D65",fase:"Fase 2 El Plano",lat:42.282000,lon:-1.523186},
+ {id:"R30",nombre:"Redil R30",distrito:"D70",fase:"Fase 2 El Plano",lat:42.264815,lon:-1.509826},
+ {id:"R31",nombre:"Redil R31",distrito:"D71",fase:"Fase 2 El Plano",lat:42.269863,lon:-1.519238},
+ {id:"R32",nombre:"Redil R32",distrito:"D72",fase:"Fase 2 El Plano",lat:42.273014,lon:-1.529678},
+ {id:"R33",nombre:"Redil R33",distrito:"D76",fase:"Fase 2 El Plano",lat:42.279307,lon:-1.569382},
+ {id:"R34",nombre:"Redil R34",distrito:"D11",fase:"Fase 2 Blanca Alta",lat:42.260632,lon:-1.408338,alerta:"Desfase 26.4m"},
+ {id:"R35",nombre:"Redil R35 (Duplicado)",distrito:"D12",fase:"Fase 2 Blanca Alta",lat:42.278214,lon:-1.473456,alerta:"Duplicado con R9"},
+ {id:"R36",nombre:"Redil R36",distrito:"D15",fase:"Fase 2 Blanca Alta",lat:42.226434,lon:-1.427083},
+ {id:"R37",nombre:"Redil R37",distrito:"D36",fase:"Fase 3 Ctra. Ejea",lat:42.107954,lon:-1.412951},
+ {id:"R38",nombre:"Redil R38",distrito:"D48",fase:"Fase 4 La Negra",lat:42.064323,lon:-1.378480,alerta:"A 1545m del abrev."},
+ {id:"R39",nombre:"Redil R39",distrito:"D77",fase:"Fase 1 Landazuría",lat:42.261181,lon:-1.603243},
+ {id:"R40",nombre:"Redil R40",distrito:"D80",fase:"Fase 1 Landazuría",lat:42.245857,lon:-1.555605},
+ {id:"R41",nombre:"Redil R41",distrito:"D81",fase:"Fase 1 Landazuría",lat:42.248349,lon:-1.579113},
+ {id:"R42",nombre:"Redil R42",distrito:"D85",fase:"Fase 1 Landazuría",lat:42.256342,lon:-1.629875,alerta:"Desfase 1199m"},
+ {id:"R43",nombre:"Redil R43",distrito:"D87",fase:"Fase 1 Landazuría",lat:42.259421,lon:-1.663330},
+ {id:"R44",nombre:"Redil R44",distrito:"D20",fase:"Sin red",lat:42.185518,lon:-1.404145,alerta:"Sin abrevadero"},
+ {id:"R45",nombre:"Redil R45",distrito:"D21",fase:"Sin red",lat:42.171572,lon:-1.405101,alerta:"Sin abrevadero"},
+ {id:"R46",nombre:"Redil R46",distrito:"D24",fase:"Sin red",lat:42.199974,lon:-1.497628,alerta:"Sin abrevadero"},
+ {id:"R47",nombre:"Redil R47",distrito:"D25",fase:"Sin red",lat:42.165086,lon:-1.441690,alerta:"Sin abrevadero"},
+ {id:"R48",nombre:"Redil R48",distrito:"D26",fase:"Sin red",lat:42.144957,lon:-1.512217,alerta:"Sin abrevadero"},
+ {id:"R49",nombre:"Redil R49",distrito:"D27",fase:"Sin red",lat:42.146169,lon:-1.513314,alerta:"Sin abrevadero"},
+ {id:"R50",nombre:"Redil R50",distrito:"D28",fase:"Sin red",lat:42.134387,lon:-1.528521,alerta:"Sin abrevadero"},
+ {id:"R51",nombre:"Redil R51",distrito:"D30",fase:"Sin red",lat:42.148721,lon:-1.546585,alerta:"Sin abrevadero"},
+ {id:"R52",nombre:"Redil R52",distrito:"D52",fase:"Sin red",lat:42.051263,lon:-1.343104,alerta:"Sin abrevadero"},
+ {id:"R53",nombre:"Redil R53",distrito:"D53",fase:"Sin red",lat:42.002158,lon:-1.356079,alerta:"Sin abrevadero"},
+ {id:"R54",nombre:"Redil R54",distrito:"D55",fase:"Sin red",lat:41.975502,lon:-1.391163,alerta:"Sin abrevadero"}
+];
+const hidrantes=[
+ {id:"H75",nombre:"Hidrante 75",distrito:"D75",fase:"Fase 1 Landazuría",lat:42.266393,lon:-1.591257,dist:"20.9m"},
+ {id:"H78",nombre:"Hidrante 78",distrito:"D78",fase:"Fase 1 Landazuría",lat:42.259434,lon:-1.574718,dist:"24.0m"},
+ {id:"H79",nombre:"Hidrante 79",distrito:"D79",fase:"Fase 1 Landazuría",lat:42.259111,lon:-1.566796,dist:"27.0m"},
+ {id:"H80",nombre:"Hidrante 80",distrito:"D80",fase:"Fase 1 Landazuría",lat:42.243639,lon:-1.558929,dist:"281.5m"},
+ {id:"H81",nombre:"Hidrante 81",distrito:"D81",fase:"Fase 1 Landazuría",lat:42.247658,lon:-1.580062,dist:"5.1m"},
+ {id:"H83",nombre:"Hidrante 83",distrito:"D83",fase:"Fase 1 Landazuría",lat:42.243467,lon:-1.601076,dist:"61.7m"},
+ {id:"H84",nombre:"Hidrante 84",distrito:"D84",fase:"Fase 1 Landazuría",lat:42.244066,lon:-1.623050,dist:"63.0m"},
+ {id:"H85",nombre:"Hidrante 85",distrito:"D85",fase:"Fase 1 Landazuría",lat:42.249522,lon:-1.639490,dist:"430.7m"},
+ {id:"H86",nombre:"Hidrante 86",distrito:"D86",fase:"Fase 1 Landazuría",lat:42.262002,lon:-1.646896,dist:"40.8m"},
+ {id:"HB-CP",nombre:"Balsa Cuesta del Plano",distrito:"D79",fase:"Fase 1 Landazuría",lat:42.257054,lon:-1.569401,dist:"Balsa"},
+ {id:"HB-RY",nombre:"Balsa Royales",distrito:"D86",fase:"Fase 1 Landazuría",lat:42.260235,lon:-1.642921,dist:"Balsa"}
+];
+
+/* ================= DATOS: RED LORAWAN (del KML) ================= */
+const gateways=[
+ {id:"GW-AGU",nombre:"Gateway Aguilares",lat:42.179501766,lon:-1.533674823,alt:2,gwid:"24e124fffefa7f4e"},
+ {id:"GW-TIRO",nombre:"Gateway Polígono de Tiro",lat:42.185509760,lon:-1.481150048,alt:2,gwid:"24e124fffefa7f4e"},
+ {id:"GW-BALSA",nombre:"Gateway Balsa del Plano",lat:42.261878701,lon:-1.578639332,alt:6,gwid:"24e124fffefa7f4e"},
+ {id:"GW-MUL",nombre:"Gateway Muladar",lat:41.995836847,lon:-1.418299319,alt:null,gwid:"24e124fffefa7f4e"},
+ {id:"GW-YUGO",nombre:"Gateway Sierra del Yugo",lat:42.220967604,lon:-1.607534134,alt:4,gwid:"24e124fffefa7f4e"}
+];
+const nodos=[
+ {id:"HD-CAUD",nombre:"Caudalímetro 1",lat:42.083736727,lon:-1.387849747,deveui:"A84041343188DBDA",caudal:"32,1",estado:"ok",tipo:"caudalimetro"},
+ {id:"HD43",nombre:"HD43-FD48 (Nodo 1)",lat:42.083712000,lon:-1.387838000,alt:524,deveui:"a840411d1183fd48",estado:"ok"},
+ {id:"HD34",nombre:"HD34-FD78 (Nodo 2)",lat:42.118775000,lon:-1.426444000,deveui:"a840413a4183fd78",estado:"ok",extra:"Cabaña de la Faustina · Cabaña de Mamerto"},
+ {id:"HD41",nombre:"HD41-B2AA (Nodo 3)",lat:42.096877000,lon:-1.399506000,deveui:"a840413e1183b2aa",estado:"ok"},
+ {id:"HD36",nombre:"HD36-B2A7 (Nodo 4)",lat:42.107440104,lon:-1.410991897,deveui:"a8404189f183b2a7",estado:"ok"},
+ {id:"HD38",nombre:"HD38",lat:42.095538000,lon:-1.457164000,estado:"sin_sensor",extra:"No tiene sensor"},
+ {id:"HD39",nombre:"HD39-FD5E (Nodo 6)",lat:42.100826822,lon:-1.478553455,deveui:"a84041d97183fd5e",estado:"ok"},
+ {id:"HD44",nombre:"HD44-FD6D (Nodo 7)",lat:42.077162835,lon:-1.411747623,deveui:"a84041af4183fd6d",estado:"error",extra:"La Salve"},
+ {id:"HD32",nombre:"HD32-FD46 (Nodo 8)",lat:42.117272000,lon:-1.470699000,deveui:"a84041938183fd46",estado:"ok",extra:"Cabaña de Gaya"},
+ {id:"HD35",nombre:"HD35-7C21 (Nodo 9)",lat:42.105838528,lon:-1.425472514,deveui:"a8404179e1837c21",estado:"ok"},
+ {id:"HD42",nombre:"HD42-FD8F (Nodo 10)",lat:42.097518100,lon:-1.387648700,deveui:"a84041213183fd8f",estado:"ok"},
+ {id:"HD37",nombre:"HD37-FD81 (Nodo 5)",lat:42.096804000,lon:-1.488577000,deveui:"a84041471183fd81",estado:"ok",extra:"Cantar del Gallo"},
+ {id:"HD33",nombre:"HD33",lat:42.116754171,lon:-1.463716442,estado:"sin_cobertura",extra:"Sin cobertura"}
+];
+
+/* ================= MAPA ================= */
+const map=L.map('map',{zoomControl:true}).setView([42.15,-1.50],10);
+const esriSat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'© Esri'}).addTo(map);
+const esriTopo=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'© Esri'});
+const esriStreet=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'© Esri'});
+const esriNatGeo=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/NatGeo_World_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:16,attribution:'© Esri'});
+const cycleSM=L.tileLayer('https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png',{subdomains:'abc',maxZoom:20,crossOrigin:true,attribution:'© CyclOSM © OSM'});
+const layersControl=L.control.layers({
+ "🛰️ ESRI Satélite":esriSat,"🗺️ ESRI Topográfico":esriTopo,"🛣️ ESRI Calles":esriStreet,
+ "🌍 ESRI NatGeo":esriNatGeo,"🚵 CyclOSM (online)":cycleSM
+},null,{position:'topright'}).addTo(map);
+
+function crearIcono(c){return L.divIcon({className:'',html:`<div style="background:${c};width:20px;height:20px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,.5)"></div>`,iconSize:[20,20],iconAnchor:[10,10]});}
+const iAbr=crearIcono('#2196F3'),iRed=crearIcono('#4CAF50'),iHid=crearIcono('#F44336');
+
+function rellenar(id,datos){const s=document.getElementById(id);datos.sort((a,b)=>a.id.localeCompare(b.id,undefined,{numeric:true}));datos.forEach(it=>{const o=document.createElement('option');o.value=it.id;o.textContent=`${it.id} · ${it.nombre}${it.alerta?' ⚠️':''}`;s.appendChild(o);});}
+rellenar('sel-abr',abrevaderos);rellenar('sel-red',rediles);rellenar('sel-hid',hidrantes);
+[...new Set([...abrevaderos.map(a=>a.distrito),...rediles.map(r=>r.distrito),...hidrantes.map(h=>h.distrito)])].sort((a,b)=>parseInt(a.slice(1))-parseInt(b.slice(1))).forEach(d=>{const o=document.createElement('option');o.value=d;o.textContent='D'+d;document.getElementById('sel-distrito').appendChild(o);});
+
+/* ================= ESTADO ================= */
+let marcadores=[],elementoSeleccionado=null,miPosicion=null;
+
+/* ================= ICONOS LORAWAN ================= */
+function iconoGateway(){return L.divIcon({className:'',html:`<div style="background:#7b1fa2;width:28px;height:28px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;font-size:14px;color:#fff;font-weight:700">📡</div>`,iconSize:[28,28],iconAnchor:[14,14]});}
+function iconoNodo(color){return L.divIcon({className:'',html:`<div style="background:${color};width:18px;height:18px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,.5)"></div>`,iconSize:[18,18],iconAnchor:[9,9]});}
+const iNodoOk=iconoNodo('#4caf50'),iNodoWarn=iconoNodo('#ff9800'),iNodoErr=iconoNodo('#f44336');
+
+/* ================= CAPA LORAWAN ================= */
+let loraGroup=L.layerGroup();
+let loraVisible=false;
+function construirCapaLoRa(){
+  loraGroup.clearLayers();
+  // Gateways
+  gateways.forEach(g=>{
+    const m=L.marker([g.lat,g.lon],{icon:iconoGateway()});
+    m.bindPopup(`<b>📡 ${g.nombre}</b><br>ID: ${g.id}<br>Gateway ID: ${g.gwid}<br>Altitud: ${g.alt!==null?g.alt+' m':'N/D'}`);
+    m.on('click',()=>mostrarLoRaInfo('gateway',g));
+    loraGroup.addLayer(m);
+  });
+  // Nodos
+  nodos.forEach(n=>{
+    let ic=iNodoOk,etiq='Activo';
+    if(n.estado==='sin_sensor'){ic=iNodoWarn;etiq='⚠️ Sin sensor';}
+    else if(n.estado==='sin_cobertura'){ic=iNodoErr;etiq='❌ Sin cobertura';}
+    else if(n.estado==='error'){ic=iNodoErr;etiq='❌ Error';}
+    const m=L.marker([n.lat,n.lon],{icon:ic});
+    let pop=`<b>${n.nombre}</b><br>Estado: ${etiq}<br>ID: ${n.id}`;
+    if(n.deveui)pop+=`<br>DevEUI: ${n.deveui}`;
+    if(n.alt)pop+=`<br>Altitud: ${n.alt} m`;
+    if(n.caudal)pop+=`<br>Caudal: ${n.caudal}`;
+    if(n.extra)pop+=`<br><i>${n.extra}</i>`;
+    m.bindPopup(pop);
+    m.on('click',()=>mostrarLoRaInfo('nodo',n,etiq));
+    loraGroup.addLayer(m);
+  });
+}
+function mostrarLoRaInfo(tipo,obj,etiq){
+  let html='';
+  if(tipo==='gateway'){
+    html=`<div class="row">📡 <b>Gateway LoRaWAN</b></div>
+    <div class="row"><b>Nombre:</b> ${obj.nombre}</div>
+    <div class="row"><b>ID:</b> ${obj.id}</div>
+    <div class="row"><b>Gateway ID:</b> ${obj.gwid}</div>
+    <div class="row"><b>Altitud:</b> ${obj.alt!==null?obj.alt+' m':'N/D'}</div>
+    <div class="row"><b>Coords:</b> ${obj.lat.toFixed(6)}, ${obj.lon.toFixed(6)}</div>`;
+    document.getElementById('info-title').textContent=`📡 ${obj.nombre}`;
+  }else{
+    html=`<div class="row">📶 <b>Nodo LoRaWAN</b></div>
+    <div class="row"><b>Nombre:</b> ${obj.nombre}</div>
+    <div class="row"><b>ID:</b> ${obj.id}</div>
+    <div class="row"><b>Estado:</b> ${etiq}</div>`;
+    if(obj.deveui)html+=`<div class="row"><b>DevEUI:</b> ${obj.deveui}</div>`;
+    if(obj.alt)html+=`<div class="row"><b>Altitud:</b> ${obj.alt} m</div>`;
+    if(obj.caudal)html+=`<div class="row"><b>Caudal:</b> ${obj.caudal}</div>`;
+    if(obj.extra)html+=`<div class="row"><i>${obj.extra}</i></div>`;
+    html+=`<div class="row"><b>Coords:</b> ${obj.lat.toFixed(6)}, ${obj.lon.toFixed(6)}</div>`;
+    document.getElementById('info-title').textContent=`📶 ${obj.nombre}`;
+  }
+  document.getElementById('info-detail').innerHTML=html;
+  document.getElementById('info-extra').innerHTML=`<a class="nav-link" href="https://www.google.com/maps/dir/?api=1&destination=${obj.lat},${obj.lon}" target="_blank" rel="noopener">🧭 Navegar</a>`;
+  document.getElementById('info-panel').classList.add('active');
+}
+function toggleLoRa(){
+  loraVisible=!loraVisible;
+  if(loraVisible){
+    if(loraGroup.getLayers().length===0) construirCapaLoRa();
+    map.addLayer(loraGroup);
+    document.getElementById('fab-lora').classList.add('on');
+    document.getElementById('lora-legend').classList.add('active');
+    estado(`📶 Red LoRaWAN visible: ${gateways.length} gateways, ${nodos.length} nodos`,'info');
+  }else{
+    map.removeLayer(loraGroup);
+    document.getElementById('fab-lora').classList.remove('on');
+    document.getElementById('lora-legend').classList.remove('active');
+    estado('📶 Capa LoRaWAN ocultada','info');
+  }
+}
+
+/* ================= DISTANCIA + RUMBO ================= */
+function hav(la1,lo1,la2,lo2){const R=6371000,r=d=>d*Math.PI/180;const dLa=r(la2-la1),dLo=r(lo2-lo1);const a=Math.sin(dLa/2)**2+Math.cos(r(la1))*Math.cos(r(la2))*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(a));}
+function rumbo(la1,lo1,la2,lo2){const r=d=>d*Math.PI/180,g=x=>x*180/Math.PI;const y=Math.sin(r(lo2-lo1))*Math.cos(r(la2));const x=Math.cos(r(la1))*Math.sin(r(la2))-Math.sin(r(la1))*Math.cos(r(la2))*Math.cos(r(lo2-lo1));return (g(Math.atan2(y,x))+360)%360;}
+function card(deg){const d=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSO','SO','OSO','O','ONO','NO','NNO'];return d[Math.round(deg/22.5)%16];}
+function fmt(m){return m<1000?Math.round(m)+' m':(m/1000).toFixed(2).replace('.',',')+' km';}
+function calcDist(it){if(!miPosicion)return null;const m=hav(miPosicion.lat,miPosicion.lon,it.lat,it.lon);const r=rumbo(miPosicion.lat,miPosicion.lon,it.lat,it.lon);return{metros:m,texto:`${fmt(m)} al ${card(r)}`,grado:Math.round(r)};}
+
+/* ================= UI ================= */
+function limpiar(){marcadores.forEach(m=>map.removeLayer(m));marcadores=[];}
+function cerrarInfo(){document.getElementById('info-panel').classList.remove('active');}
+function extraHTML(it){
+  const d=calcDist(it);let html='';
+  if(d) html+=`<span class="chip">📡 ${d.texto} · ${d.grado}°</span>`;
+  else html+=`<span class="chip off">📡 Activa GPS para distancia en vivo</span>`;
+  html+=`<a class="nav-link" href="https://www.google.com/maps/dir/?api=1&destination=${it.lat},${it.lon}" target="_blank" rel="noopener">🧭 Navegar</a>`;
+  return html;
+}
+function irAElemento(it,tipo){
+  limpiar();elementoSeleccionado=it;
+  const ic=tipo==='abr'?iAbr:tipo==='red'?iRed:iHid;
+  const m=L.marker([it.lat,it.lon],{icon:ic}).addTo(map);
+  const d=calcDist(it);
+  let p=`<b>${it.id} · ${it.nombre}</b><br>Distrito: ${it.distrito}<br>Fase: ${it.fase}`;
+  if(it.alerta)p+=`<br><b style="color:#c00">⚠️ ${it.alerta}</b>`;
+  if(it.dist)p+=`<br>${it.dist}`;
+  if(d)p+=`<br><b style="color:#0b57d0">📡 ${d.texto}</b>`;
+  m.bindPopup(p).openPopup();marcadores.push(m);
+  map.flyTo([it.lat,it.lon],16,{duration:1});
+  let det=`<div class="row">Distrito: <b>${it.distrito}</b> · ${it.fase}</div><div class="row">Coords: ${it.lat.toFixed(6)}, ${it.lon.toFixed(6)}</div>`;
+  if(it.alerta)det+=`<div class="alert">⚠️ ${it.alerta}</div>`;
+  if(it.dist)det+=`<div class="row">${it.dist}</div>`;
+  document.getElementById('info-title').textContent=`${it.id} · ${it.nombre}`;
+  document.getElementById('info-detail').innerHTML=det;
+  document.getElementById('info-extra').innerHTML=extraHTML(it);
+  document.getElementById('info-panel').classList.add('active');
+}
+function mostrarDistrito(distrito){
+  limpiar();elementoSeleccionado=null;
+  const abr=abrevaderos.find(a=>a.distrito===distrito);
+  const reds=rediles.filter(r=>r.distrito===distrito);
+  const hids=hidrantes.filter(h=>h.distrito===distrito);
+  let html=`<b>Distrito ${distrito}</b><br><br>`,b=[];
+  if(abr){html+=`💧 ${abr.id} · ${abr.nombre}<br>`;const m=L.marker([abr.lat,abr.lon],{icon:iAbr}).addTo(map);m.bindPopup(`<b>${abr.id}</b> · ${abr.nombre}<br>Abrevadero`);marcadores.push(m);b.push([abr.lat,abr.lon]);}
+  reds.forEach(r=>{html+=`🏠 ${r.id} · ${r.nombre}${r.alerta?' ⚠️':''}<br>`;const m=L.marker([r.lat,r.lon],{icon:iRed}).addTo(map);m.bindPopup(`<b>${r.id}</b> · ${r.nombre}<br>Redil`);marcadores.push(m);b.push([r.lat,r.lon]);});
+  hids.forEach(h=>{html+=`🔴 ${h.id} · ${h.nombre}<br>`;const m=L.marker([h.lat,h.lon],{icon:iHid}).addTo(map);m.bindPopup(`<b>${h.id}</b> · ${h.nombre}<br>Hidrante`);marcadores.push(m);b.push([h.lat,h.lon]);});
+  if(b.length>1)map.fitBounds(L.latLngBounds(b).pad(.4));else if(b.length===1)map.flyTo(b[0],15);
+  document.getElementById('info-title').textContent=`Distrito ${distrito}`;
+  document.getElementById('info-detail').innerHTML=html;
+  document.getElementById('info-extra').innerHTML=b.length?`<a class="nav-link" href="https://www.google.com/maps/dir/?api=1&destination=${b[0][0]},${b[0][1]}" target="_blank" rel="noopener">🧭 Navegar al primer punto</a>`:'';
+  document.getElementById('info-panel').classList.add('active');
+}
+
+/* ================= EVENTOS ================= */
+document.getElementById('sel-abr').addEventListener('change',function(){if(!this.value)return;const i=abrevaderos.find(a=>a.id===this.value);if(i)irAElemento(i,'abr');['sel-red','sel-hid','sel-distrito'].forEach(id=>document.getElementById(id).value='');});
+document.getElementById('sel-red').addEventListener('change',function(){if(!this.value)return;const i=rediles.find(r=>r.id===this.value);if(i)irAElemento(i,'red');['sel-abr','sel-hid','sel-distrito'].forEach(id=>document.getElementById(id).value='');});
+document.getElementById('sel-hid').addEventListener('change',function(){if(!this.value)return;const i=hidrantes.find(h=>h.id===this.value);if(i)irAElemento(i,'hid');['sel-abr','sel-red','sel-distrito'].forEach(id=>document.getElementById(id).value='');});
+document.getElementById('sel-distrito').addEventListener('change',function(){if(!this.value)return;mostrarDistrito(this.value);['sel-abr','sel-red','sel-hid'].forEach(id=>document.getElementById(id).value='');});
+function verTodo(){limpiar();cerrarInfo();elementoSeleccionado=null;['sel-abr','sel-red','sel-hid','sel-distrito'].forEach(id=>document.getElementById(id).value='');map.flyTo([42.15,-1.50],10,{duration:1});}
+
+const si=document.getElementById('search-input'),sr=document.getElementById('search-results');
+si.addEventListener('input',function(){
+  const q=this.value.trim().toUpperCase();
+  if(q.length<2){sr.classList.remove('active');return;}
+  const res=[];
+  abrevaderos.forEach(a=>{if(a.id.toUpperCase().includes(q)||a.nombre.toUpperCase().includes(q)||a.distrito.toUpperCase().includes(q))res.push({tipo:'abr',item:a,texto:`💧 ${a.id} · ${a.nombre} (${a.distrito})`});});
+  rediles.forEach(r=>{if(r.id.toUpperCase().includes(q)||r.nombre.toUpperCase().includes(q)||r.distrito.toUpperCase().includes(q))res.push({tipo:'red',item:r,texto:`🏠 ${r.id} · ${r.nombre} (${r.distrito})`});});
+  hidrantes.forEach(h=>{if(h.id.toUpperCase().includes(q)||h.nombre.toUpperCase().includes(q)||h.distrito.toUpperCase().includes(q))res.push({tipo:'hid',item:h,texto:`🔴 ${h.id} · ${h.nombre} (${h.distrito})`});});
+  // Búsqueda en LoRaWAN
+  gateways.forEach(g=>{if(g.id.toUpperCase().includes(q)||g.nombre.toUpperCase().includes(q))res.push({tipo:'gw',item:g,texto:`📡 GW: ${g.nombre}`});});
+  nodos.forEach(n=>{if(n.id.toUpperCase().includes(q)||n.nombre.toUpperCase().includes(q))res.push({tipo:'nd',item:n,texto:`📶 Nodo: ${n.nombre}`});});
+  sr.innerHTML='';if(!res.length)sr.innerHTML='<div class="search-result-item">Sin resultados</div>';
+  else res.slice(0,15).forEach(r=>{
+    const d=document.createElement('div');d.className='search-result-item';d.textContent=r.texto;
+    d.onclick=()=>{
+      if(r.tipo==='gw'){if(!loraVisible)toggleLoRa();map.flyTo([r.item.lat,r.item.lon],15,{duration:1});mostrarLoRaInfo('gateway',r.item);}
+      else if(r.tipo==='nd'){if(!loraVisible)toggleLoRa();map.flyTo([r.item.lat,r.item.lon],16,{duration:1});mostrarLoRaInfo('nodo',r.item,r.item.estado==='ok'?'Activo':r.item.estado==='sin_sensor'?'Sin sensor':'Sin cobertura');}
+      else{irAElemento(r.item,r.tipo);}
+      si.value='';sr.classList.remove('active');togglePanel(false);
+    };
+    sr.appendChild(d);
+  });
+  sr.classList.add('active');
+});
+si.addEventListener('blur',()=>setTimeout(()=>sr.classList.remove('active'),200));
+
+/* ================= PANEL COLAPSABLE ================= */
+function togglePanel(force){
+  const p=document.getElementById('panel');
+  const abrir=force!==undefined?force:p.classList.contains('collapsed');
+  p.classList.toggle('collapsed',!abrir);
+  document.getElementById('menu-btn').textContent=abrir?'✕':'☰';
+  setTimeout(()=>map.invalidateSize(),360);
+}
+if(window.innerWidth<768) togglePanel(false);
+
+/* ================= GOOGLE MAPS ================= */
+function abrirGoogleMaps(){
+  if(!elementoSeleccionado){alert('Selecciona primero un elemento (abrevadero, redil o hidrante).');return;}
+  const it=elementoSeleccionado;
+  window.open(`https://www.google.com/maps/dir/?api=1&destination=${it.lat},${it.lon}&travelmode=driving`,'_blank');
+}
+
+/* ================= GPS ================= */
+let gpsMarker=null,gpsCircle=null,gpsWatchId=null,gpsStarted=false,primeraPosicion=false;
+function estado(msg,tipo){
+  const p=document.getElementById('panel');
+  if(p.classList.contains('collapsed')) togglePanel(true);
+  const e=document.getElementById('status');
+  e.textContent=msg;
+  e.className='status active '+tipo;
+  if(tipo==='ok') setTimeout(()=>e.classList.remove('active'),8000);
+}
+function iconoGPS(){return L.divIcon({className:'',html:'<div class="gps-marker"></div>',iconSize:[20,20],iconAnchor:[10,10]});}
+function actualizarPosicion(pos){
+  const la=pos.coords.latitude,lo=pos.coords.longitude,ac=pos.coords.accuracy;
+  miPosicion={lat:la,lon:lo,acc:ac};
+  if(!gpsMarker){gpsMarker=L.marker([la,lo],{icon:iconoGPS(),zIndexOffset:1000}).addTo(map);}else gpsMarker.setLatLng([la,lo]);
+  if(gpsCircle)map.removeLayer(gpsCircle);
+  gpsCircle=L.circle([la,lo],{radius:ac,className:'gps-accuracy',fillOpacity:.15,weight:2,color:'#1a73e8'}).addTo(map);
+  estado(`📡 GPS activo · ±${Math.round(ac)} m · toca 📡 para centrar`,'ok');
+  if(!primeraPosicion && ac<500){primeraPosicion=true;map.invalidateSize();map.flyTo([la,lo],16,{duration:1.2});}
+  if(elementoSeleccionado){document.getElementById('info-extra').innerHTML=extraHTML(elementoSeleccionado);}
+}
+function centerNow(){
+  if(!miPosicion){estado('📡 Esperando posición GPS...','info');return;}
+  map.invalidateSize();
+  map.flyTo([miPosicion.lat,miPosicion.lon],16,{duration:1});
+}
+function startGPS(){
+  if(gpsStarted)return;
+  if(!navigator.geolocation){estado('❌ Navegador sin geolocalización.','err');return;}
+  const proto=location.protocol;
+  if(proto==='file:'||proto==='content:'||proto.startsWith('blob:')){
+    estado('⚠️ Abierto como archivo local: el navegador bloquea el GPS. Usa 🧭 Navegar (Google Maps) o súbelo a Netlify (https://).','err');
+    return;
+  }
+  gpsStarted=true;primeraPosicion=false;
+  document.getElementById('fab-gps').classList.add('on');
+  document.getElementById('fab-stop').style.display='flex';
+  estado('📡 Buscando señal GPS...','info');
+  navigator.geolocation.getCurrentPosition(actualizarPosicion,err=>console.warn('getPos:',err.message),{enableHighAccuracy:true,timeout:12000,maximumAge:0});
+  gpsWatchId=navigator.geolocation.watchPosition(actualizarPosicion,err=>errGPS(err),{enableHighAccuracy:true,timeout:30000,maximumAge:5000});
+}
+function gpsAction(){ if(!gpsStarted){startGPS();} else {centerNow();} }
+function detenerGPS(){
+  if(gpsWatchId!==null){navigator.geolocation.clearWatch(gpsWatchId);gpsWatchId=null;}
+  if(gpsMarker){map.removeLayer(gpsMarker);gpsMarker=null;}
+  if(gpsCircle){map.removeLayer(gpsCircle);gpsCircle=null;}
+  miPosicion=null;gpsStarted=false;primeraPosicion=false;
+  document.getElementById('fab-gps').classList.remove('on');
+  document.getElementById('fab-stop').style.display='none';
+  if(elementoSeleccionado)document.getElementById('info-extra').innerHTML=extraHTML(elementoSeleccionado);
+  estado('⏹️ GPS detenido.','info');
+}
+function errGPS(err){const m={1:'❌ Permiso denegado. Toca el candado 🔒 → Permisos → Ubicación → Permitir.',2:'❌ Posición no disponible. Activa el GPS del móvil.',3:'❌ Tiempo agotado. Espera al aire libre.'};estado(m[err.code]||'❌ Error GPS.','err');detenerGPS();}
+
+/* ================= MBTILES ================= */
+let SQL=null,mbtilesDb=null,mbtilesLayer=null,esquemaTMS=false;
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('CDN '+src+' falló'));document.head.appendChild(s);});}
+const FUENTES=[
+ {js:'https://unpkg.com/sql.js@1.8.0/dist/sql-wasm.js',base:'https://unpkg.com/sql.js@1.8.0/dist/'},
+ {js:'https://cdn.jsdelivr.net/npm/sql.js@1.8.0/dist/sql-wasm.js',base:'https://cdn.jsdelivr.net/npm/sql.js@1.8.0/dist/'},
+ {js:'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/sql-wasm.js',base:'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/'}
+];
+async function ensureSql(){
+  if(SQL)return SQL;
+  let lastErr=null;
+  for(const f of FUENTES){
+    try{await loadScript(f.js);SQL=await initSqlJs({locateFile:file=>f.base+file});return SQL;}
+    catch(e){console.warn('CDN falló:',f.js,e.message);lastErr=e;}
+  }
+  throw new Error('No se pudo cargar sql.js desde ningún CDN. Necesitas conexión a internet la primera vez.'+(lastErr?' Error: '+lastErr.message:''));
+}
+async function cargarMbtiles(ev){
+  const file=ev.target.files[0];
+  if(!file){estado('⚠️ No se seleccionó ningún archivo.','err');return;}
+  try{
+    const p=document.getElementById('panel');
+    if(p.classList.contains('collapsed')) togglePanel(true);
+    estado(`⏳ Cargando motor de base de datos... (necesita internet la 1ª vez)`,'info');
+    await ensureSql();
+    const sizeMB=(file.size/1048576).toFixed(1);
+    estado(`⏳ Leyendo ${file.name} (${sizeMB} MB)...`,'info');
+    const buf=await file.arrayBuffer();
+    if(mbtilesDb){try{mbtilesDb.close();}catch(e){}}
+    mbtilesDb=new SQL.Database(new Uint8Array(buf));
+    const tabs=mbtilesDb.exec("SELECT name FROM sqlite_master WHERE type='table'");
+    const tabNames=tabs[0]?tabs[0].values.flat():[];
+    if(!tabNames.includes('tiles')){throw new Error(`El archivo no contiene la tabla "tiles". Tablas encontradas: ${tabNames.join(', ')||'(ninguna)'}. No es un .mbtiles válido.`);}
+    let minZ=0,maxZ=18,scheme=null;
+    try{const md=mbtilesDb.exec("SELECT name,value FROM metadata");if(md[0]){const m=Object.fromEntries(md[0].values);if(m.minzoom)minZ=parseInt(m.minzoom);if(m.maxzoom)maxZ=parseInt(m.maxzoom);if(m.scheme)scheme=m.scheme.toLowerCase();}}catch(e){console.warn('No se pudo leer metadata:',e);}
+    if(scheme==='tms')esquemaTMS=true;else if(scheme==='xyz')esquemaTMS=false;
+    document.getElementById('chk-tms').checked=esquemaTMS;
+    const cnt=mbtilesDb.exec("SELECT COUNT(*) FROM tiles");
+    const num=cnt[0]?cnt[0].values[0][0]:0;
+    if(mbtilesLayer){map.removeLayer(mbtilesLayer);layersControl.removeLayer(mbtilesLayer);}
+    mbtilesLayer=L.tileLayer('',{minZoom:minZ,maxZoom:maxZ,attribution:`MBTiles: ${file.name}`,tileSize:256});
+    mbtilesLayer.createTile=function(coords,done){
+      const t=document.createElement('img');t.alt='';t.style.width='256px';t.style.height='256px';
+      if(!mbtilesDb){done(new Error('DB cerrada'),t);return t;}
+      try{
+        const z=coords.z,x=coords.x,row=esquemaTMS?((1<<z)-1-coords.y):coords.y;
+        const st=mbtilesDb.prepare("SELECT tile_data FROM tiles WHERE zoom_level=? AND tile_column=? AND tile_row=?");
+        st.bind([z,x,row]);
+        if(st.step()){const data=st.get()[0];const mime=(data[0]===0x89&&data[1]===0x50&&data[2]===0x4E&&data[3]===0x47)?'image/png':'image/jpeg';const url=URL.createObjectURL(new Blob([data],{type:mime}));t.onload=()=>{URL.revokeObjectURL(url);done(null,t);};t.onerror=()=>done(new Error('Error al cargar imagen'),t);t.src=url;}
+        else{t.style.visibility='hidden';done(null,t);}
+        st.free();
+      }catch(e){done(e,t);}
+      return t;
+    };
+    layersControl.addBaseLayer(mbtilesLayer,`🚵 MBTiles: ${file.name}`);
+    map.addLayer(mbtilesLayer);map.flyTo([42.15,-1.50],13,{duration:1});
+    estado(`✅ ${file.name} cargado: ${num} tiles, zoom ${minZ}-${maxZ}, esquema ${esquemaTMS?'TMS':'XYZ'}. Selecciona la capa en el selector de arriba a la derecha.`,'ok');
+  }catch(e){console.error('Error cargando mbtiles:',e);estado('❌ '+e.message,'err');}
+  ev.target.value='';
+}
+function cambiarEsquema(){esquemaTMS=document.getElementById('chk-tms').checked;if(mbtilesLayer){mbtilesLayer.redraw();estado(`Esquema → ${esquemaTMS?'TMS':'XYZ'}.`,'info');}}
+</script>
+</body>
+</html>
